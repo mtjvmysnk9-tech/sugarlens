@@ -294,7 +294,7 @@ em { font-style: normal; }
 .list > * + * { border-top: 1px solid var(--site-border); }
 .item { display: flex; align-items: center; gap: 11px; padding: 11px 0; cursor: pointer; }
 .item:active { opacity: .65; }
-.thumb { width: var(--sz, 44px); height: var(--sz, 44px); flex: none; overflow: hidden; border-radius: 12px; box-sizing: border-box; border: 2px solid var(--ring, transparent); background: var(--fill-soft); }
+.thumb { width: var(--sz, 44px); height: var(--sz, 44px); flex: none; overflow: hidden; border-radius: 12px; background: var(--fill-soft); }
 .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .item-name { font-size: calc(14px * var(--site-type, 1)); font-weight: 600; }
 .item-sub { font-size: 11px; color: var(--site-muted); margin-top: 3px; }
