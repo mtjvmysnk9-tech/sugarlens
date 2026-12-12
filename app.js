@@ -59,7 +59,7 @@ const foodOf = (id) => FOODS.find((f) => f.id === id);
 // Thumbnails are named after the catalog id, so the food list never carries a
 // second path table that can drift out of sync with it.
 const foodThumb = (id, cls, size = 40) =>
-  `<span class="thumb" style="--sz:${size}px;--ring:var(--${cls})"><img src="img/${id}.webp" alt="" loading="lazy" decoding="async"></span>`;
+  `<span class="thumb" style="--sz:${size}px;--ring:var(--${cls})"><img src="img/${id}.webp?v=20261213a" alt="" loading="eager" decoding="async"></span>`;
 function traffic(sugar) {
   if (sugar <= 5) return { cls: "ok", label: "低糖" };
   if (sugar <= 15) return { cls: "warn", label: "中糖" };
