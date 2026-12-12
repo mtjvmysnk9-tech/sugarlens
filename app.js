@@ -12,6 +12,7 @@ const ICONS = {
   chevron: "m9 6 6 6-6 6",
   flame: "M12 3c1 3-3 4.5-3 8a3 3 0 0 0 6 0c0-1.5-.5-2.5-1-3.5 2 1 4 3 4 5.5a6 6 0 0 1-12 0C6 8 10 6 12 3Z",
   check: "m5 13 4 4L19 7",
+  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4",
   info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 11v5M12 8h.01",
 };
 function icon(n, s = 20) {
@@ -49,7 +50,6 @@ const WEEK = [
   { d: "11/6", v: 26 }, { d: "11/7", v: 38 }, { d: "11/8", v: 22 },
 ];
 const WEEK_GROUPS = { 含糖饮料: 150, 奶茶: 84, 乳制品: 54, 零食: 46, 主食菜肴: 40, 酱料: 22 };
-const SEQ = ["var(--site-accent)", "#3b82f6", "#f59e0b", "#8b5cf6", "#22c55e"];
 
 /* ===== Helpers ===== */
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -77,6 +77,10 @@ function dateStr() {
   const n = new Date();
   const wk = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][n.getDay()];
   return `${n.getMonth() + 1}月${n.getDate()}日 ${wk}`;
+}
+function greet() {
+  const h = new Date().getHours();
+  return h < 11 ? "早上好" : h < 14 ? "中午好" : h < 18 ? "下午好" : "晚上好";
 }
 
 /* ===== State ===== */
@@ -235,11 +239,9 @@ function removeEntry(id) {
 function renderToday() {
   const t = total();
   const ringTone = t <= S.target ? "ok" : t <= 50 ? "warn" : "bad";
-  const C = 2 * Math.PI * 80;
+  const R = 56;
+  const C = 2 * Math.PI * R;
   const frac = Math.min(t / 50, 1);
-  const ang = (S.target / 50) * 2 * Math.PI - Math.PI / 2;
-  const tickX = 90 + 80 * Math.cos(ang);
-  const tickY = 90 + 80 * Math.sin(ang);
   const status = t <= S.target
     ? `还不错，今日余量 ${fmt(S.target - t)}g`
     : t <= 50
@@ -250,13 +252,14 @@ function renderToday() {
   const cubeSquares = Array.from({ length: cubeN }, () => `<span class="cube"></span>`).join("");
   const drinkSugar = S.log.reduce((s, e) => { const f = foodOf(e.foodId); return f && (f.cat === "饮料" || f.cat === "乳制品") ? s + f.sugar : s; }, 0);
   const drinkPct = t > 0 ? Math.round((drinkSugar / t) * 100) : 0;
+  const remain = S.target - t;
 
   const entries = S.log.length === 0
     ? `<div class="empty">今天还没有记录，去「记录」页添加第一笔吧</div>`
     : S.log.map((e) => {
       const f = foodOf(e.foodId); if (!f) return "";
       const tr = traffic(f.sugar);
-      return `<div class="card item" data-action="open-detail" data-food="${f.id}" data-entry="${e.id}">
+      return `<div class="item" data-action="open-detail" data-food="${f.id}" data-entry="${e.id}">
         ${foodThumb(f.id, tr.cls)}
         <div class="grow"><div class="item-name">${f.name}</div><div class="item-sub">${f.serving} · ${e.time}</div></div>
         <span class="item-sugar ${tr.cls}">${f.sugar}g</span>
@@ -269,6 +272,13 @@ function renderToday() {
     return `<button class="chip" data-action="add" data-add="${id}">${foodThumb(id, traffic(f.sugar).cls, 26)} ${f.name}</button>`;
   }).join("");
 
+  const quicks = [
+    { action: "tab", attrs: 'data-tab="log"', ico: "plus", label: "记饮食" },
+    { action: "open-scan", attrs: "", ico: "scan", label: "扫一扫" },
+    { action: "tab", attrs: 'data-tab="report"', ico: "chart", label: "看报告" },
+    { action: "tab", attrs: 'data-tab="me"', ico: "user", label: "设目标" },
+  ].map((q) => `<button class="quick" data-action="${q.action}" ${q.attrs}><span class="quick-ico">${icon(q.ico, 20)}</span><span>${q.label}</span></button>`).join("");
+
   const insight = S.log.length > 0 ? `<div class="card insight">
       <span class="ico">${icon("info", 16)}</span>
       <div><div class="insight-title">今日 ${drinkPct}% 的隐形糖来自饮品与乳制品</div>
@@ -276,29 +286,39 @@ function renderToday() {
     </div>` : "";
 
   return `<div class="stack fade-in">
-    <div class="row between">
-      <div class="row" style="gap:6px"><span class="page-title">今天</span><span class="small muted">${dateStr()}</span></div>
-      <span class="row small warn" style="gap:4px">${icon("flame", 13)} 连续记录 6 天</span>
-    </div>
-    <div class="card gauge-card">
-      <div class="gauge">
-        <svg width="180" height="180" viewBox="0 0 180 180">
-          <circle cx="90" cy="90" r="80" fill="none" style="stroke:var(--fill-mid)" stroke-width="12"/>
-          <circle id="ring-progress" class="ring" cx="90" cy="90" r="80" fill="none" style="stroke:var(--${ringTone})" stroke-width="12" stroke-linecap="round" stroke-dasharray="0 ${C}" data-dash="${frac * C} ${C}" transform="rotate(-90 90 90)"/>
-          <circle cx="${tickX}" cy="${tickY}" r="3.5" style="fill:var(--site-muted)"/>
-        </svg>
-        <div class="gauge-center">
-          <div class="gauge-num">${fmt(t)}<small> g</small></div>
-          <div class="gauge-label">隐形糖 / 目标 ${S.target}g</div>
-        </div>
+    <div class="home-head">
+      <div class="grow">
+        <div class="hello">${greet()}，控糖练习生</div>
+        <div class="hello-sub">${dateStr()} · 已连续记录 6 天</div>
       </div>
-      <div class="status-msg ${ringTone}">${status}</div>
-      <div class="cubes">${cubeSquares}${cubeExtra}<span class="cube-note">≈ ${fmt(cubes(t))} 块方糖（4.5g/块）</span></div>
-      <div class="gauge-foot">圆环刻度为目标 ${S.target}g · 满环为上限 50g</div>
+      <span class="avatar sm" aria-hidden="true">隐</span>
     </div>
+    <div class="card hero">
+      <div class="hero-ring tone-${ringTone}">
+        <svg width="132" height="132" viewBox="0 0 132 132" aria-hidden="true">
+          <defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--r1)"/><stop offset="1" style="stop-color:var(--r2)"/></linearGradient></defs>
+          <circle cx="66" cy="66" r="${R}" fill="none" style="stroke:var(--ring-track)" stroke-width="11"/>
+          <circle id="ring-progress" class="ring" cx="66" cy="66" r="${R}" fill="none" stroke="url(#ringGrad)" stroke-width="11" stroke-linecap="round" stroke-dasharray="0 ${C.toFixed(1)}" data-dash="${(frac * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 66 66)"/>
+        </svg>
+        <div class="hero-ring-center"><b class="${ringTone}">${fmt(t)}</b><span>g</span></div>
+      </div>
+      <div class="hero-side">
+        <div class="hero-kicker">今日隐形糖 · 目标 ${S.target}g</div>
+        <div class="hero-status ${ringTone}">${status}</div>
+        <div class="cubes">${cubeSquares}${cubeExtra}</div>
+        <div class="hero-foot">≈ ${fmt(cubes(t))} 块方糖（4.5g/块） · 满环为上限 50g</div>
+      </div>
+    </div>
+    <div class="tiles">
+      <div class="tile"><span class="tile-l">今日摄入</span><span class="tile-v ${ringTone}">${fmt(t)}<i>g</i></span></div>
+      <div class="tile"><span class="tile-l">饮品来源</span><span class="tile-v">${drinkPct}<i>%</i></span></div>
+      <div class="tile"><span class="tile-l">${remain >= 0 ? "剩余额度" : "超出目标"}</span><span class="tile-v ${remain >= 0 ? "ok" : "bad"}">${fmt(Math.abs(remain))}<i>g</i></span></div>
+    </div>
+    <div class="quick-grid">${quicks}</div>
     ${insight}
-    <div class="row between"><span class="section-title">今日记录</span><span class="small muted">${S.log.length} 笔</span></div>
-    ${entries}
+    <div class="sec-head"><span class="section-title">今日记录</span><span class="sec-more">${S.log.length} 笔</span></div>
+    <div class="card list">${entries}</div>
+    <div class="sec-head"><span class="section-title">常记一笔</span><span class="sec-more">点一下直接加入</span></div>
     <div class="row wrap" style="gap:8px">${quick}</div>
   </div>`;
 }
@@ -308,7 +328,7 @@ function foodListHTML() {
   if (filtered.length === 0) return `<div class="empty">没有匹配「${esc(S.query)}」的食物，试试扫码识别</div>`;
   return filtered.map((f) => {
     const tr = traffic(f.sugar);
-    return `<div class="card item" data-action="open-detail" data-food="${f.id}">
+    return `<div class="item" data-action="open-detail" data-food="${f.id}">
       ${foodThumb(f.id, tr.cls)}
       <div class="grow"><div class="item-name">${f.name}</div><div class="item-sub">${f.serving} · ${tr.label}</div></div>
       <span class="item-sugar ${tr.cls}">${f.sugar}g</span>
@@ -319,13 +339,17 @@ function foodListHTML() {
 function renderLog() {
   const tags = CATS.map((c) => `<button class="tag ${S.cat === c ? "active" : ""}" data-action="set-cat" data-cat="${c}">${c}</button>`).join("");
   return `<div class="stack fade-in">
-    <input id="food-search" class="search" type="search" placeholder="搜索食物或饮料…" value="${esc(S.query)}" />
-    <div class="row" style="gap:10px">
+    <div class="row between" style="padding:0 2px">
+      <span class="page-title">记一笔</span>
+      <span class="small muted">今天吃了什么？</span>
+    </div>
+    <div class="search-bar">${icon("search", 17)}<input id="food-search" type="search" placeholder="搜索食物或饮料…" value="${esc(S.query)}" /></div>
+    <div class="scan-grid">
       <div class="card scan-entry" data-action="open-scan"><span class="ico">${icon("scan", 22)}</span><span class="lbl">扫码识别</span><span class="sub">条形码 · 营养成分表</span></div>
       <div class="card scan-entry" data-action="open-scan"><span class="ico">${icon("camera", 22)}</span><span class="lbl">拍照识别</span><span class="sub">配料表 OCR</span></div>
     </div>
-    <div class="row wrap" id="cat-tags" style="gap:6px">${tags}</div>
-    <div class="stack tight" id="food-list">${foodListHTML()}</div>
+    <div class="cat-scroll" id="cat-tags">${tags}</div>
+    <div class="card list" id="food-list">${foodListHTML()}</div>
     <div class="tiny faint center-text">演示数据库 ${FOODS.length} 条 · 糖量为常见份量估算</div>
   </div>`;
 }
@@ -356,13 +380,13 @@ function renderReport() {
   const sources = top5.map(([name, v], i) => {
     const pct = Math.round((v / groupTotal) * 100);
     return `<div class="src">
-      <div class="src-head"><span class="src-name"><span class="src-rank">${i + 1}</span>${name}</span><span class="src-val">${v}g · ${pct}%</span></div>
-      <div class="src-bar"><div class="src-fill" style="width:0;background:${SEQ[i % SEQ.length]}" data-w="${pct}%"></div></div>
+      <div class="src-head"><span class="src-name"><span class="rank r${i + 1}">${i + 1}</span>${name}</span><span class="src-val">${v}g · ${pct}%</span></div>
+      <div class="src-bar"><div class="src-fill" style="width:0" data-w="${pct}%"></div></div>
     </div>`;
   }).join("");
 
   return `<div class="stack fade-in">
-    <div class="row between"><span class="page-title">本周报告</span><span class="small muted">11/3 – 11/9 · 含今天实时记录</span></div>
+    <div class="row between" style="padding:0 2px"><span class="page-title">本周报告</span><span class="small muted">11/3 – 11/9 · 含今天</span></div>
     <div class="card stats">
       <div class="stat"><div class="stat-v">${weekAvg}g</div><div class="stat-l">日均隐形糖</div></div>
       <div class="stat"><div class="stat-v">${overDays}天</div><div class="stat-l">超过理想目标</div></div>
@@ -386,32 +410,42 @@ function renderMe() {
     { key: "remindOver", label: "超标即时提醒" },
     { key: "remindNight", label: "每晚 21:00 记录提醒" },
     { key: "remindWeek", label: "每周一报告推送" },
-  ].map((r) => `<div class="row between"><span style="font-size:13px">${r.label}</span><button class="switch ${S[r.key] ? "on" : ""}" data-action="toggle-remind" data-remind="${r.key}" role="switch" aria-checked="${S[r.key]}" aria-label="${r.label}"></button></div>`).join("");
+  ].map((r) => `<div class="remind-row"><span>${r.label}</span><button class="switch ${S[r.key] ? "on" : ""}" data-action="toggle-remind" data-remind="${r.key}" role="switch" aria-checked="${S[r.key]}" aria-label="${r.label}"></button></div>`).join("");
   const menus = [
     { menu: "db", label: "食物数据库", val: `${FOODS.length} 条 · 演示` },
     { menu: "admin", label: "数据后台", val: "管理员" },
     { menu: "privacy", label: "数据与隐私", val: "" },
     { menu: "about", label: "关于隐糖", val: "v0.2" },
-  ].map((m) => `<div class="card menu-row" data-action="menu" data-menu="${m.menu}"><span class="grow">${m.label}</span><span class="val">${m.val}</span><span class="chev">${icon("chevron", 14)}</span></div>`).join("");
+  ].map((m) => `<div class="menu-row" data-action="menu" data-menu="${m.menu}"><span class="grow">${m.label}</span><span class="val">${m.val}</span><span class="chev">${icon("chevron", 14)}</span></div>`).join("");
   const sync = syncView();
   const guest = guestId() || "";
 
   return `<div class="stack fade-in">
-    <div class="card row" style="gap:12px">
-      <span class="avatar">隐</span>
-      <div><div style="font-size:14px;font-weight:600">控糖练习生</div><div class="small muted" style="margin-top:3px">已坚持记录 6 天 · 本周累计少摄入约 120g</div></div>
+    <div class="card profile">
+      <div class="row" style="gap:12px">
+        <span class="avatar">隐</span>
+        <div class="grow">
+          <div class="profile-name">控糖练习生</div>
+          <div class="profile-sub">已坚持记录 6 天 · 本周少摄入约 120g</div>
+        </div>
+      </div>
+      <div class="profile-stats">
+        <div><b>6</b><span>连续天数</span></div>
+        <div><b>${S.log.length}</b><span>今日记录</span></div>
+        <div><b>${fmt(cubes(total()))}</b><span>今日方糖</span></div>
+      </div>
     </div>
     <div class="card">
       <div class="section-title">每日隐形糖目标</div>
-      <div class="row" style="gap:8px;margin-top:11px">
-        <button class="tag ${S.target === 25 ? "active" : ""}" data-action="set-target" data-target="25">25g · 理想</button>
-        <button class="tag ${S.target === 50 ? "active" : ""}" data-action="set-target" data-target="50">50g · 上限</button>
+      <div class="seg">
+        <button class="seg-btn ${S.target === 25 ? "on" : ""}" data-action="set-target" data-target="25" aria-pressed="${S.target === 25}"><b>25g</b><span>理想目标</span></button>
+        <button class="seg-btn ${S.target === 50 ? "on" : ""}" data-action="set-target" data-target="50" aria-pressed="${S.target === 50}"><b>50g</b><span>每日上限</span></button>
       </div>
-      <div class="small muted" style="margin-top:11px;line-height:1.6">WHO 与中国居民膳食指南建议：每日添加糖最好控制在 25g 以内，不超过 50g。</div>
+      <div class="small muted" style="margin-top:11px;line-height:1.65">WHO 与中国居民膳食指南建议：每日添加糖最好控制在 25g 以内，不超过 50g。</div>
     </div>
     <div class="card">
       <div class="section-title">提醒</div>
-      <div class="stack" style="gap:13px;margin-top:13px">${reminders}</div>
+      <div class="remind-list">${reminders}</div>
     </div>
     <div class="card">
       <div class="row between">
@@ -424,7 +458,8 @@ function renderMe() {
       <div class="row between" style="margin-top:11px"><span class="tiny faint">本机访客编号</span><span class="tiny faint" style="font-family:ui-monospace,monospace">${guest ? guest.slice(0, 8) + "…" : "不可用"}</span></div>
     </div>
     <div class="callout info"><div class="callout-title">${icon("info", 15)} 配料表识糖技巧</div>配料表按含量降序排列：前 3 位出现白砂糖、果葡糖浆、麦芽糖浆即高糖预警。「0 蔗糖」≠ 0 糖，可能仍含果糖或浓缩果汁。</div>
-    ${menus}
+    <div class="sec-head"><span class="section-title">更多</span></div>
+    <div class="card list">${menus}</div>
   </div>`;
 }
 
@@ -441,18 +476,24 @@ function renderDetail() {
   <div class="sheet" role="dialog" aria-modal="true" aria-label="${f.name}">
     <div class="sheet-handle"></div>
     <div class="row between">
-      <div class="row" style="gap:11px">${foodThumb(f.id, tr.cls, 54)}<span class="detail-name">${f.name}</span></div>
+      <div class="row" style="gap:11px">${foodThumb(f.id, tr.cls, 56)}<span class="detail-name">${f.name}</span></div>
       <button class="icon-btn" data-action="close-detail" aria-label="关闭">${icon("x", 17)}</button>
     </div>
-    <div class="row" style="gap:6px;margin-top:9px"><span class="pill ${tr.cls}">${tr.label}</span><span class="pill">${f.cat}</span></div>
-    <div class="row" style="gap:6px;align-items:baseline;margin:15px 0 5px"><span class="detail-sugar ${tr.cls}">${f.sugar}g</span><span class="detail-unit">糖 / ${f.serving}</span></div>
-    <div class="small muted">≈ ${fmt(cubes(f.sugar))} 块方糖 · ${f.per}</div>
-    <div class="divider"></div>
-    <div class="section-title">隐形糖解析</div>
-    <div class="body" style="color:var(--fg-soft);margin-top:5px">${f.tip}</div>
-    <div class="section-title" style="margin-top:13px">更优替代</div>
-    <div class="body ok" style="margin-top:5px">${f.alt}</div>
-    <div style="margin-top:18px">${action}</div>
+    <div class="row" style="gap:6px;margin-top:10px"><span class="pill ${tr.cls}">${tr.label}</span><span class="pill">${f.cat}</span></div>
+    <div class="detail-hero">
+      <span class="detail-sugar ${tr.cls}">${f.sugar}<small style="font-size:15px;font-weight:600"> g</small></span>
+      <span class="pill accent">≈ ${fmt(cubes(f.sugar))} 块方糖</span>
+    </div>
+    <div class="detail-unit">每 ${f.serving} · ${f.per}</div>
+    <div class="detail-block">
+      <div class="detail-block-t">隐形糖解析</div>
+      <div class="body">${f.tip}</div>
+    </div>
+    <div class="detail-block mint">
+      <div class="detail-block-t">更优选择</div>
+      <div class="body">${f.alt}</div>
+    </div>
+    <div style="margin-top:16px">${action}</div>
   </div>`;
 }
 
